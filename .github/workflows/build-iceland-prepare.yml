@@ -1,0 +1,52 @@
+name: iceland-prepare-inputs
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: macOS runner label
+        type: string
+        required: true
+        default: macos-15
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iceland-prepare-inputs
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 180
+    steps:
+      - name: Checkout iceland device repo into app subdir
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: app/UniXNU-iceland
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup workspace, companion sources, tools and private firmware
+        env:
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: python3 app/UniXNU-iceland/scripts/cloud/cloud_setup.py
+
+      - name: Prepare APFS Data seed, GPU addon, trust cache and warm IPSW cache
+        env:
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: python3 app/UniXNU-iceland/scripts/cloud/cloud_prepare.py
+
+      - name: Upload text logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepare-text-logs-${{ github.run_id }}
+          path: cloud-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
