@@ -1,0 +1,61 @@
+name: iceland-macos-cloud-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build mode (precheck or full)
+        type: choice
+        required: true
+        default: precheck
+        options:
+          - precheck
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iceland-macos-cloud
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Checkout iceland device repo into app subdir
+        uses: actions/checkout@v4
+        with:
+          path: app/UniXNU-iceland
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup workspace, companion sources, tools and private firmware
+        env:
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: python3 app/UniXNU-iceland/scripts/cloud/cloud_setup.py
+
+      - name: Run precheck
+        if: ${{ inputs.mode == 'precheck' }}
+        env:
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: python3 app/UniXNU-iceland/scripts/cloud/cloud_precheck.py
+
+      - name: Run full macOS build
+        if: ${{ inputs.mode == 'full' }}
+        env:
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+        run: python3 app/UniXNU-iceland/scripts/cloud/cloud_full.py
+
+      - name: Upload text logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iceland-${{ inputs.mode }}-text-logs-${{ github.run_id }}
+          path: cloud-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
